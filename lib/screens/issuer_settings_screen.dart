@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../data/issuer_repository.dart';
 import '../models/issuer.dart';
 import '../services/auth_service.dart';
+import '../services/session.dart';
 import '../utils/format.dart';
 
 class IssuerSettingsScreen extends StatefulWidget {
@@ -30,6 +31,7 @@ class _IssuerSettingsScreenState extends State<IssuerSettingsScreen> {
   final _nextNumber = TextEditingController();
   final _taxRate = TextEditingController();
   final _currency = TextEditingController();
+  final _saleFactor = TextEditingController();
 
   Uint8List? _logo;
   bool _loading = true;
@@ -48,6 +50,7 @@ class _IssuerSettingsScreenState extends State<IssuerSettingsScreen> {
         _nextNumber,
         _taxRate,
         _currency,
+        _saleFactor,
       ];
 
   @override
@@ -66,6 +69,7 @@ class _IssuerSettingsScreenState extends State<IssuerSettingsScreen> {
       _nextNumber.text = i.nextNumber.toString();
       _taxRate.text = fmtQty(i.defaultTaxRate);
       _currency.text = i.currency;
+      _saleFactor.text = fmtQty(i.saleFactor);
       setState(() {
         _logo = i.logo;
         _loading = false;
@@ -91,7 +95,7 @@ class _IssuerSettingsScreenState extends State<IssuerSettingsScreen> {
     setState(() => _logo = bytes);
   }
 
-  bool get _canEdit => AuthService.instance.isAdmin;
+  bool get _canEdit => AuthService.instance.can(Perm.issuer);
 
   Widget _logoSection() {
     final scheme = Theme.of(context).colorScheme;
@@ -156,6 +160,7 @@ class _IssuerSettingsScreenState extends State<IssuerSettingsScreen> {
       nextNumber: int.parse(_nextNumber.text.trim()),
       defaultTaxRate: parseNum(_taxRate.text)!,
       currency: _currency.text.trim(),
+      saleFactor: parseNum(_saleFactor.text)!,
       logo: _logo,
     ));
     if (!mounted) return;
@@ -276,7 +281,24 @@ class _IssuerSettingsScreenState extends State<IssuerSettingsScreen> {
                               validator: _required)),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
+                  Text('Precio de venta', style: titleStyle),
+                  const SizedBox(height: 12),
+                  _field(
+                    _saleFactor,
+                    'Factor global',
+                    keyboard: const TextInputType.numberWithOptions(decimal: true),
+                    validator: (v) {
+                      final n = parseNum(v ?? '');
+                      return (n == null || n < 0.01 || n > 100) ? 'Entre 0,01 y 100' : null;
+                    },
+                  ),
+                  Text(
+                    'Precio de venta = costo de la última compra × factor. Con 1,3 un artículo '
+                    'que cuesta 1.000 se vende a 1.300. Cada artículo puede tener su propio factor.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 16),
                   if (_canEdit)
                     FilledButton.icon(
                       style: FilledButton.styleFrom(

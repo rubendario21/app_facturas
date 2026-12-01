@@ -1,7 +1,5 @@
 import 'dart:io';
 
-import 'package:device_preview/device_preview.dart';
-import 'package:device_preview/presets.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -13,18 +11,9 @@ import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
-
-/// Vista previa de un móvil al depurar en escritorio:
-/// `flutter run -d windows --dart-define=PREVIEW=ios` (o `android`).
-const _preview = String.fromEnvironment('PREVIEW');
+import 'widgets/brand.dart';
 
 Future<void> main() async {
-  if (_preview.isNotEmpty && kDebugMode) {
-    DevicePreview.enable(enabled: true);
-    await DevicePreview.controller.applyPreset(_preview == 'android'
-        ? DevicePresets.galaxyS25
-        : DevicePresets.iPhone16);
-  }
   WidgetsFlutterBinding.ensureInitialized();
   // En escritorio (Windows/Linux/macOS) SQLite se usa vía FFI; en Android no aplica.
   if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
@@ -46,7 +35,7 @@ class FacturasApp extends StatelessWidget {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: ThemeController.instance,
       builder: (context, mode, _) => MaterialApp(
-        title: 'Facturas',
+        title: appName,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),

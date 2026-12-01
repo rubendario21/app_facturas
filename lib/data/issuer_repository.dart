@@ -84,6 +84,7 @@ class IssuerRepository {
         nextNumber: (j['next_invoice_number'] as num?)?.toInt() ?? 1,
         defaultTaxRate: (j['default_tax_rate'] as num?)?.toDouble() ?? 19,
         currency: j['currency'] as String? ?? r'$',
+        saleFactor: (j['sale_factor'] as num?)?.toDouble() ?? 1.30,
         logo: logo == null ? null : base64Decode(logo),
       ).toMap(),
       conflictAlgorithm: ConflictAlgorithm.replace,
@@ -102,5 +103,6 @@ class IssuerRepository {
         'next_invoice_number': i.nextNumber,
         'default_tax_rate': i.defaultTaxRate,
         'currency': i.currency,
+        'sale_factor': i.saleFactor,
       };
 }

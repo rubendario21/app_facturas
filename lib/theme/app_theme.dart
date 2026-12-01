@@ -35,7 +35,7 @@ class AppColors extends ThemeExtension<AppColors> {
     paid: Color(0xFF1E8E5A),
     pending: Color(0xFFB7791F),
     overdue: Color(0xFFC2412D),
-    partial: Color(0xFF2E3A8C),
+    partial: Color(0xFF0B2C6E),
     muted: Color(0xFF5E6478),
     line: Color(0xFFE2E4EC),
   );
@@ -44,7 +44,7 @@ class AppColors extends ThemeExtension<AppColors> {
     paid: Color(0xFF4CC38A),
     pending: Color(0xFFE0A84A),
     overdue: Color(0xFFF07A64),
-    partial: Color(0xFF9AA6F2),
+    partial: Color(0xFFA9C0F7),
     muted: Color(0xFF9A9FB3),
     line: Color(0xFF2A2E3B),
   );
@@ -84,7 +84,15 @@ class AppColors extends ThemeExtension<AppColors> {
 }
 
 class AppTheme {
-  static const ink = Color(0xFF2E3A8C);
+  // Colores de la marca Vendora (los del logo).
+  /// Azul marino del logo.
+  static const ink = Color(0xFF0B2C6E);
+
+  /// Naranja del logo (acento: botones flotantes, "by Vendora").
+  static const orange = Color(0xFFF25C05);
+
+  /// Ámbar del logo.
+  static const amber = Color(0xFFFEB501);
   static const font = 'IBMPlexSans';
 
   /// Cifras con ancho fijo para que los importes queden alineados.
@@ -95,8 +103,14 @@ class AppTheme {
             .copyWith(
           primary: ink,
           onPrimary: Colors.white,
-          primaryContainer: const Color(0xFFE3E6F8),
-          onPrimaryContainer: const Color(0xFF1B2366),
+          primaryContainer: const Color(0xFFE2E9F8),
+          onPrimaryContainer: const Color(0xFF02225B),
+          secondary: orange,
+          onSecondary: Colors.white,
+          secondaryContainer: const Color(0xFFFFE8D6),
+          onSecondaryContainer: const Color(0xFF7A2E00),
+          tertiary: amber,
+          onTertiary: const Color(0xFF02225B),
           surface: const Color(0xFFFFFFFF),
           onSurface: const Color(0xFF1A1D29),
           surfaceContainerLowest: const Color(0xFFF5F6FA),
@@ -114,10 +128,16 @@ class AppTheme {
   static ThemeData dark() => _build(
         ColorScheme.fromSeed(seedColor: ink, brightness: Brightness.dark)
             .copyWith(
-          primary: const Color(0xFFAEB8F5),
-          onPrimary: const Color(0xFF151C55),
-          primaryContainer: const Color(0xFF2B3474),
-          onPrimaryContainer: const Color(0xFFE0E4FF),
+          primary: const Color(0xFFA9C0F7),
+          onPrimary: const Color(0xFF02225B),
+          primaryContainer: const Color(0xFF17336F),
+          onPrimaryContainer: const Color(0xFFDCE6FF),
+          secondary: const Color(0xFFFF8A3D),
+          onSecondary: const Color(0xFF3A1400),
+          secondaryContainer: const Color(0xFF5A2600),
+          onSecondaryContainer: const Color(0xFFFFDCC6),
+          tertiary: amber,
+          onTertiary: const Color(0xFF02225B),
           surface: const Color(0xFF1B1E29),
           onSurface: const Color(0xFFE6E8F0),
           surfaceContainerLowest: const Color(0xFF13151D),
@@ -202,9 +222,10 @@ class AppTheme {
           textStyle: text.labelLarge,
         ),
       ),
+      // Los botones flotantes (nueva factura, nuevo artículo...) llevan el naranja del logo.
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: scheme.primary,
-        foregroundColor: scheme.onPrimary,
+        backgroundColor: scheme.secondary,
+        foregroundColor: scheme.onSecondary,
         elevation: 2,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),

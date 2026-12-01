@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/auth_service.dart';
+import '../services/session.dart';
 import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
@@ -96,7 +97,7 @@ class ProfileScreen extends StatelessWidget {
                             ?.copyWith(color: colors.muted)),
                     const SizedBox(height: 8),
                     Wrap(spacing: 6, runSpacing: 6, children: [
-                      _RoleBadge(isAdmin: user.isAdmin),
+                      _RoleBadge(isAdmin: user.isAdmin, name: user.roleName),
                       if (user.isSuperadmin) const _SuperBadge(),
                     ]),
                   ],
@@ -222,7 +223,7 @@ class ProfileScreen extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.storefront_outlined),
                   title: const Text('Datos del emisor'),
-                  subtitle: Text(user.isAdmin
+                  subtitle: Text(user.can(Perm.issuer)
                       ? 'Logo, identificación fiscal, numeración'
                       : 'Solo lectura'),
                   trailing: const Icon(Icons.chevron_right),
@@ -233,18 +234,18 @@ class ProfileScreen extends StatelessWidget {
             ),
           ),
 
-          if (user.isAdmin || user.webAccess) ...[
+          if (user.webAccess) ...[
             const SizedBox(height: 28),
-            _SectionTitle(user.isAdmin ? 'Administración y web' : 'Versión web'),
+            _SectionTitle(user.can(Perm.team) ? 'Administración y web' : 'Versión web'),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(user.isAdmin
-                        ? 'Desde la web, con tu mismo usuario, gestionas el equipo, las '
-                            'contraseñas y los datos del negocio, y también puedes facturar.'
+                    Text(user.can(Perm.team)
+                        ? 'Desde la web, con tu mismo usuario, gestionas el equipo, los '
+                            'roles y los datos del negocio, y también puedes facturar.'
                         : 'También puedes facturar y registrar pagos desde el navegador, '
                             'con tu mismo usuario (por ejemplo, desde un iPhone).'),
                     const SizedBox(height: 12),
@@ -321,8 +322,11 @@ class _SuperBadge extends StatelessWidget {
 }
 
 class _RoleBadge extends StatelessWidget {
-  const _RoleBadge({required this.isAdmin});
+  const _RoleBadge({required this.isAdmin, required this.name});
   final bool isAdmin;
+
+  /// Nombre del rol en el negocio (Administrador, Vendedor...).
+  final String name;
 
   @override
   Widget build(BuildContext context) {
@@ -341,7 +345,7 @@ class _RoleBadge extends StatelessWidget {
               size: 15,
               color: isAdmin ? scheme.onPrimaryContainer : scheme.onSurface),
           const SizedBox(width: 5),
-          Text(isAdmin ? 'Administrador' : 'Miembro del equipo',
+          Text(name,
               style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,

@@ -6,6 +6,7 @@ import '../data/issuer_repository.dart';
 import '../models/invoice.dart';
 import '../models/issuer.dart';
 import '../services/auth_service.dart';
+import '../services/session.dart';
 import '../services/pdf_service.dart';
 import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
@@ -297,11 +298,11 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       appBar: AppBar(
         title: Text('Factura ${inv.displayNumber}'),
         actions: [
-          if (inv.isEditable)
+          if (inv.isEditable && AuthService.instance.can(Perm.invoices))
             IconButton(tooltip: 'Editar', icon: const Icon(Icons.edit), onPressed: _edit),
           // Un borrador aún sin número se puede eliminar; una factura
           // numerada se anula (queda en el historial).
-          if (inv.isDraft && inv.isEditable)
+          if (inv.isDraft && inv.isEditable && AuthService.instance.can(Perm.invoices))
             IconButton(
                 tooltip: 'Eliminar borrador',
                 icon: const Icon(Icons.delete_outline),
@@ -445,7 +446,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          if (!inv.paid && !inv.isVoided)
+          if (!inv.paid && !inv.isVoided && AuthService.instance.can(Perm.payments))
             FilledButton.icon(
               style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(48),

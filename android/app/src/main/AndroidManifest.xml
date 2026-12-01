@@ -2,7 +2,7 @@
     <!-- Conexión con el servidor de sincronización. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="Facturas"
+        android:label="Vendora"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

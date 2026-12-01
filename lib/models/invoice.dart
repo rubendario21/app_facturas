@@ -3,10 +3,14 @@ class InvoiceItem {
   final double quantity;
   final double unitPrice;
 
+  /// Artículo del inventario (descuenta stock); null = concepto libre.
+  final String? productUuid;
+
   const InvoiceItem({
     required this.description,
     required this.quantity,
     required this.unitPrice,
+    this.productUuid,
   });
 
   double get total => quantity * unitPrice;
@@ -15,6 +19,7 @@ class InvoiceItem {
         description: m['description'] as String,
         quantity: (m['quantity'] as num).toDouble(),
         unitPrice: (m['unit_price'] as num).toDouble(),
+        productUuid: m['product_uuid'] as String?,
       );
 
   Map<String, Object?> toMap(int invoiceId, int position) => {
@@ -22,6 +27,7 @@ class InvoiceItem {
         'description': description,
         'quantity': quantity,
         'unit_price': unitPrice,
+        'product_uuid': productUuid,
         'position': position,
       };
 
@@ -29,6 +35,7 @@ class InvoiceItem {
         'description': description,
         'quantity': quantity,
         'unit_price': unitPrice,
+        if (productUuid != null) 'product_id': productUuid,
       };
 }
 

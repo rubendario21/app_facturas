@@ -14,6 +14,9 @@ class Issuer {
   final double defaultTaxRate;
   final String currency;
 
+  /// Factor global del precio de venta (costo de la última compra × factor).
+  final double saleFactor;
+
   /// Logo en PNG o JPG; null si no se ha configurado.
   final Uint8List? logo;
 
@@ -29,6 +32,7 @@ class Issuer {
     this.nextNumber = 1,
     this.defaultTaxRate = 21,
     this.currency = r'$',
+    this.saleFactor = 1.30,
     this.logo,
   });
 
@@ -48,6 +52,7 @@ class Issuer {
         nextNumber: m['next_number'] as int? ?? 1,
         defaultTaxRate: (m['default_tax_rate'] as num?)?.toDouble() ?? 21,
         currency: m['currency'] as String? ?? r'$',
+        saleFactor: (m['sale_factor'] as num?)?.toDouble() ?? 1.30,
         logo: m['logo'] as Uint8List?,
       );
 
@@ -64,6 +69,7 @@ class Issuer {
         'next_number': nextNumber,
         'default_tax_rate': defaultTaxRate,
         'currency': currency,
+        'sale_factor': saleFactor,
         'logo': logo,
       };
 }

@@ -9,7 +9,7 @@ import '../models/issuer.dart';
 import '../utils/format.dart';
 
 class PdfService {
-  static final _accent = PdfColor.fromHex('#2E3A8C');
+  static final _accent = PdfColor.fromHex('#0B2C6E');
 
   static String fileName(Invoice inv) =>
       'factura_${inv.displayNumber.replaceAll(RegExp(r'[^\w-]'), '_')}.pdf';
@@ -24,8 +24,30 @@ class PdfService {
             pw.Font.ttf(await rootBundle.load('assets/fonts/IBMPlexSans-SemiBold.ttf')),
       );
 
+  static Future<pw.MemoryImage> _vendoraLogo() async => pw.MemoryImage(
+      (await rootBundle.load('assets/brand/logo.png')).buffer.asUint8List());
+
+  /// Pie con la marca: "Generado con" y el logo de Vendora.
+  static pw.Widget _vendoraFooter(pw.MemoryImage logo) => pw.Column(
+        children: [
+          pw.Divider(color: PdfColors.grey300, thickness: 0.6),
+          pw.SizedBox(height: 4),
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.center,
+            crossAxisAlignment: pw.CrossAxisAlignment.center,
+            children: [
+              pw.Text('Documento generado con',
+                  style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+              pw.SizedBox(width: 6),
+              pw.Image(logo, height: 34),
+            ],
+          ),
+        ],
+      );
+
   static Future<Uint8List> build(Invoice inv, Issuer issuer) async {
     String money(double v) => fmtMoney(v, issuer.currency);
+    final vendora = await _vendoraLogo();
 
     final doc = pw.Document(
       theme: await _theme(),
@@ -37,10 +59,18 @@ class PdfService {
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(36),
-        footer: (ctx) => pw.Align(
-          alignment: pw.Alignment.centerRight,
-          child: pw.Text('Página ${ctx.pageNumber} de ${ctx.pagesCount}',
-              style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+        footer: (ctx) => pw.Column(
+          children: [
+            if (ctx.pageNumber == ctx.pagesCount) ...[
+              _vendoraFooter(vendora),
+              pw.SizedBox(height: 4),
+            ],
+            pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: pw.Text('Página ${ctx.pageNumber} de ${ctx.pagesCount}',
+                  style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+            ),
+          ],
         ),
         build: (ctx) => [
           pw.Row(
@@ -137,6 +167,7 @@ class PdfService {
   static Future<Uint8List> buildReceipt(
       Invoice inv, Payment payment, Issuer issuer) async {
     String money(double v) => fmtMoney(v, issuer.currency);
+    final vendora = await _vendoraLogo();
 
     // Pagos anteriores a este (por fecha y orden de registro).
     final index = inv.payments.indexWhere((p) => p.id == payment.id);
@@ -198,7 +229,7 @@ class PdfService {
               padding:
                   const pw.EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: pw.BoxDecoration(
-                color: PdfColor.fromHex('#E8EAF6'),
+                color: PdfColor.fromHex('#E2E9F8'),
                 borderRadius: pw.BorderRadius.circular(6),
               ),
               child: pw.Row(
@@ -275,6 +306,8 @@ class PdfService {
                 ),
               ],
             ),
+            pw.SizedBox(height: 20),
+            _vendoraFooter(vendora),
           ],
         ),
       ),

@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../data/invoice_repository.dart';
+import '../data/product_repository.dart';
 import '../models/invoice.dart';
 import '../models/issuer.dart';
+import '../models/product.dart';
+import '../theme/app_theme.dart';
 import '../utils/format.dart';
+import '../widgets/product_picker.dart';
 
 /// Alta y edición de facturas. Solo se abre en modo edición si no está pagada.
 class InvoiceFormScreen extends StatefulWidget {
@@ -21,12 +25,17 @@ class _ItemFields {
   final quantity = TextEditingController(text: '1');
   final price = TextEditingController();
 
+  /// Artículo del inventario elegido (null = concepto libre). Se guarda su
+  /// uuid aunque el artículo aún no esté cargado.
+  String? productUuid;
+
   _ItemFields();
 
   _ItemFields.from(InvoiceItem item) {
     description.text = item.description;
     quantity.text = fmtQty(item.quantity);
     price.text = item.unitPrice.toStringAsFixed(2).replaceAll('.', ',');
+    productUuid = item.productUuid;
   }
 
   double get total =>
@@ -36,6 +45,7 @@ class _ItemFields {
         description: description.text.trim(),
         quantity: parseNum(quantity.text) ?? 0,
         unitPrice: parseNum(price.text) ?? 0,
+        productUuid: productUuid,
       );
 
   void dispose() {
@@ -59,6 +69,12 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   DateTime? _dueDate;
   bool _saving = false;
 
+  /// Artículos que se pueden vender (activos o ya en esta factura).
+  List<Product> _products = const [];
+
+  /// Lo que ya tiene apartado la factura que se edita: cuenta como disponible.
+  Map<String, double> _reserved = const {};
+
   bool get _isEdit => widget.invoice != null;
 
   @override
@@ -81,6 +97,51 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       _dueDate = _issueDate.add(const Duration(days: 30));
     }
     if (_items.isEmpty) _items.add(_ItemFields());
+    _reserved = inv == null || inv.isVoided ? const {} : InvoiceRepository.quantities(inv.items);
+    ProductRepository().list().then((all) {
+      if (!mounted) return;
+      setState(() => _products = [for (final p in all) if (p.active || _reserved.containsKey(p.uuid)) p]);
+    });
+  }
+
+  Product? _productOf(_ItemFields item) {
+    final uuid = item.productUuid;
+    if (uuid == null) return null;
+    for (final p in _products) {
+      if (p.uuid == uuid) return p;
+    }
+    return null;
+  }
+
+  Future<void> _pickProduct(_ItemFields item) async {
+    final p = await showProductPicker(context,
+        products: _products,
+        mode: PickerMode.sale,
+        globalFactor: widget.issuer.saleFactor,
+        currency: widget.issuer.currency,
+        reserved: _reserved);
+    if (p == null) return;
+    setState(() {
+      item.productUuid = p.uuid;
+      item.description.text = p.name;
+      item.price.text = fmtQty(p.priceWith(widget.issuer.saleFactor));
+    });
+  }
+
+  /// Mensaje si algún artículo pide más de lo disponible; null si alcanza.
+  String? _stockError() {
+    final wanted = InvoiceRepository.quantities(_items.map((i) => i.toItem()).toList());
+    for (final e in wanted.entries) {
+      final p = _products.where((x) => x.uuid == e.key).firstOrNull;
+      if (p == null) continue;
+      final available = availableFor(p, _reserved);
+      if (e.value > available + 0.0005) {
+        return available <= 0.0005
+            ? '«${p.name}» no tiene stock. Registra una compra antes de venderlo.'
+            : 'Stock insuficiente de «${p.name}»: hay ${fmtQty(available)} ${p.unit} y pides ${fmtQty(e.value)}.';
+      }
+    }
+    return null;
   }
 
   @override
@@ -125,6 +186,11 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
     if (!_formKey.currentState!.validate()) return;
     if (_dueDate != null && _dueDate!.isBefore(_issueDate)) {
       _message('El vencimiento no puede ser anterior a la fecha de emisión');
+      return;
+    }
+    final stockError = _stockError();
+    if (stockError != null) {
+      _message(stockError);
       return;
     }
     setState(() => _saving = true);
@@ -317,9 +383,27 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                 Expanded(
                   child: TextFormField(
                     controller: item.description,
-                    decoration:
-                        const InputDecoration(labelText: 'Descripción *'),
+                    decoration: InputDecoration(
+                      labelText: 'Descripción *',
+                      hintText: 'Artículo o concepto libre',
+                      suffixIcon: _products.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Elegir del inventario',
+                              icon: const Icon(Icons.inventory_2_outlined),
+                              onPressed: () => _pickProduct(item),
+                            ),
+                    ),
                     validator: _required,
+                    // Al cambiar el texto deja de ser el artículo elegido.
+                    onChanged: (v) {
+                      final p = _productOf(item);
+                      if (item.productUuid != null && (p == null || p.name != v)) {
+                        setState(() => item.productUuid = null);
+                      } else {
+                        setState(() {});
+                      }
+                    },
                   ),
                 ),
                 IconButton(
@@ -330,6 +414,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                 ),
               ],
             ),
+            _stockLine(item, money),
             const SizedBox(height: 12),
             Padding(
               padding: const EdgeInsets.only(right: 8),
@@ -371,6 +456,36 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Bajo la descripción: stock disponible y precio de venta del artículo,
+  /// o un aviso si se pide más de lo que hay.
+  Widget _stockLine(_ItemFields item, String Function(double) money) {
+    final colors = AppColors.of(context);
+    final p = _productOf(item);
+    String? text;
+    var warn = false;
+    if (p != null) {
+      final available = availableFor(p, _reserved);
+      final wanted = parseNum(item.quantity.text) ?? 0;
+      warn = wanted > available + 0.0005;
+      text = '${p.code} · ${warn ? 'Solo hay' : 'Stock disponible:'} ${fmtQty(available)} ${p.unit}'
+          ' · Precio de venta: ${money(p.priceWith(widget.issuer.saleFactor))}';
+    } else if (item.productUuid == null && _products.isNotEmpty && item.description.text.trim().isNotEmpty) {
+      text = 'Concepto libre: no descuenta stock.';
+    }
+    if (text == null) return const SizedBox.shrink();
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 4, left: 4, right: 8),
+        child: Text(text,
+            style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: warn ? FontWeight.w600 : null,
+                color: warn ? colors.overdue : colors.muted)),
       ),
     );
   }

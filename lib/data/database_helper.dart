@@ -25,7 +25,7 @@ class DatabaseHelper {
   final String? path;
   final String fileName;
 
-  static const version = 5;
+  static const version = 6;
 
   Database? _db;
 
@@ -77,6 +77,7 @@ class DatabaseHelper {
     await _addPaymentSyncColumns(db);
     await _createOutbox(db);
     await _addVoidColumns(db);
+    await _addInventory(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -121,6 +122,60 @@ class DatabaseHelper {
     if (oldVersion < 5) {
       await _addVoidColumns(db);
     }
+    if (oldVersion < 6) {
+      await _addInventory(db);
+    }
+  }
+
+  /// Inventario y compras. El stock de products es el del servidor; lo que
+  /// mueven los cambios aún sin enviar está en outbox_stock (se borra solo al
+  /// salir el cambio de la cola), así el stock que se ve siempre cuadra.
+  Future<void> _addInventory(Database db) async {
+    await db.execute('''
+      CREATE TABLE products(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT NOT NULL UNIQUE,
+        code TEXT NOT NULL,
+        name TEXT NOT NULL,
+        unit TEXT NOT NULL DEFAULT 'UND',
+        factor REAL,
+        last_cost REAL NOT NULL DEFAULT 0,
+        stock REAL NOT NULL DEFAULT 0,
+        active INTEGER NOT NULL DEFAULT 1,
+        server_rev INTEGER
+      )''');
+    await db.execute('''
+      CREATE TABLE purchases(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT NOT NULL UNIQUE,
+        number TEXT,
+        date TEXT NOT NULL,
+        supplier TEXT,
+        document TEXT,
+        notes TEXT,
+        voided_at TEXT,
+        void_reason TEXT,
+        created_at TEXT NOT NULL,
+        server_rev INTEGER
+      )''');
+    await db.execute('''
+      CREATE TABLE purchase_items(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        purchase_id INTEGER NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
+        product_uuid TEXT NOT NULL,
+        quantity REAL NOT NULL,
+        unit_cost REAL NOT NULL,
+        position INTEGER NOT NULL
+      )''');
+    await db.execute('''
+      CREATE TABLE outbox_stock(
+        outbox_id INTEGER NOT NULL REFERENCES outbox(id) ON DELETE CASCADE,
+        product_uuid TEXT NOT NULL,
+        delta REAL NOT NULL
+      )''');
+    await db.execute('CREATE INDEX ix_outbox_stock_product ON outbox_stock(product_uuid)');
+    await db.execute('ALTER TABLE invoice_items ADD COLUMN product_uuid TEXT');
+    await db.execute('ALTER TABLE issuer ADD COLUMN sale_factor REAL');
   }
 
   /// Anulación de facturas y pagos (se conservan con el motivo).

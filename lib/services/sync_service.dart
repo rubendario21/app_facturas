@@ -7,6 +7,8 @@ import '../data/database_helper.dart';
 import '../data/invoice_repository.dart';
 import '../data/issuer_repository.dart';
 import '../data/outbox.dart';
+import '../data/product_repository.dart';
+import '../data/purchase_repository.dart';
 import 'api_client.dart';
 import 'auth_service.dart';
 
@@ -157,6 +159,15 @@ class SyncService extends ChangeNotifier {
                 where: 'uuid = ? AND server_rev IS NULL',
                 whereArgs: [ops[i].entityUuid]);
           }
+          // Artículo o compra rechazados al crearse: no existen en el servidor.
+          if (ops[i].type == 'product_upsert' && result['product'] == null) {
+            await txn.delete('products',
+                where: 'uuid = ? AND server_rev IS NULL', whereArgs: [ops[i].entityUuid]);
+          }
+          if (ops[i].type == 'purchase_add' && result['purchase'] == null) {
+            await txn.delete('purchases',
+                where: 'uuid = ? AND server_rev IS NULL', whereArgs: [ops[i].entityUuid]);
+          }
         }
         if (result['invoice'] is Map) {
           await InvoiceRepository.applyServerInvoice(
@@ -170,6 +181,14 @@ class SyncService extends ChangeNotifier {
           await IssuerRepository.applyServerIssuer(
               txn, result['issuer'] as Map<String, Object?>);
         }
+        if (result['product'] is Map) {
+          await ProductRepository.applyServerProduct(
+              txn, result['product'] as Map<String, Object?>);
+        }
+        if (result['purchase'] is Map) {
+          await PurchaseRepository.applyServerPurchase(
+              txn, result['purchase'] as Map<String, Object?>);
+        }
         changed = true;
       }
 
@@ -178,6 +197,16 @@ class SyncService extends ChangeNotifier {
         // descarga todo de nuevo (lo pendiente de enviar se conserva).
         await txn.delete('payments', where: 'server_rev IS NOT NULL');
         await txn.delete('invoices', where: 'server_rev IS NOT NULL');
+        await txn.delete('purchases', where: 'server_rev IS NOT NULL');
+        await txn.delete('products', where: 'server_rev IS NOT NULL');
+      }
+      for (final j in (response['products'] as List? ?? const []).cast<Map<String, Object?>>()) {
+        await ProductRepository.applyServerProduct(txn, j);
+        changed = true;
+      }
+      for (final j in (response['purchases'] as List? ?? const []).cast<Map<String, Object?>>()) {
+        await PurchaseRepository.applyServerPurchase(txn, j);
+        changed = true;
       }
       for (final j
           in (response['invoices'] as List).cast<Map<String, Object?>>()) {

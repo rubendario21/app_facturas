@@ -94,7 +94,8 @@ class InvoiceRepository {
       });
       await _insertItems(txn, id, invoice.items);
       await Outbox.add(
-          txn, 'invoice_upsert', uuid, invoicePayload(invoice, uuid));
+          txn, 'invoice_upsert', uuid, invoicePayload(invoice, uuid),
+          stock: stockChange(const {}, quantities(invoice.items)));
       return id;
     });
     Outbox.notifyChanged();
@@ -105,6 +106,7 @@ class InvoiceRepository {
   Future<void> update(Invoice invoice) async {
     final db = await _db;
     await db.transaction((txn) async {
+      final before = await _localQuantities(txn, invoice.id!);
       final count = await txn.update('invoices', invoice.editableFields(),
           where: 'id = ? AND $_editable', whereArgs: [invoice.id]);
       if (count == 0) throw InvoiceLockedException();
@@ -113,7 +115,8 @@ class InvoiceRepository {
       await _insertItems(txn, invoice.id!, invoice.items);
       final uuid = await _uuidOf(txn, invoice.id!);
       await Outbox.add(
-          txn, 'invoice_upsert', uuid, invoicePayload(invoice, uuid));
+          txn, 'invoice_upsert', uuid, invoicePayload(invoice, uuid),
+          stock: stockChange(before, quantities(invoice.items)));
     });
     Outbox.notifyChanged();
   }
@@ -126,6 +129,7 @@ class InvoiceRepository {
               .firstOrNull;
       if (row == null) return;
       final uuid = row['uuid'] as String;
+      final before = await _localQuantities(txn, id);
       final count = await txn
           .delete('invoices', where: 'id = ? AND $_editable', whereArgs: [id]);
       if (count == 0) throw InvoiceLockedException();
@@ -133,7 +137,8 @@ class InvoiceRepository {
         // Nunca llegó al servidor: basta con olvidar sus cambios pendientes.
         await Outbox.removeForInvoice(txn, uuid);
       } else {
-        await Outbox.add(txn, 'invoice_delete', uuid, {'id': uuid});
+        await Outbox.add(txn, 'invoice_delete', uuid, {'id': uuid},
+            stock: stockChange(before, const {}));
       }
     });
     Outbox.notifyChanged();
@@ -236,7 +241,7 @@ class InvoiceRepository {
       await txn.update('payments', {'voided_at': now, 'void_reason': paymentReason},
           where: 'invoice_id = ? AND voided_at IS NULL', whereArgs: [invoiceId]);
       await Outbox.add(txn, 'invoice_void', invoice.uuid!, {'id': invoice.uuid, 'reason': r},
-          invoiceUuid: invoice.uuid);
+          invoiceUuid: invoice.uuid, stock: stockChange(quantities(invoice.items), const {}));
     });
     Outbox.notifyChanged();
   }
@@ -325,6 +330,7 @@ class InvoiceRepository {
         'description': items[i]['description'],
         'quantity': (items[i]['quantity'] as num).toDouble(),
         'unit_price': (items[i]['unit_price'] as num).toDouble(),
+        'product_uuid': items[i]['product_id'],
         'position': i,
       });
     }
@@ -456,7 +462,11 @@ class InvoiceRepository {
   Future<void> wipeAll() async {
     final db = await _db;
     await db.transaction((txn) async {
+      await txn.delete('outbox_stock');
       await txn.delete('outbox');
+      await txn.delete('purchase_items');
+      await txn.delete('purchases');
+      await txn.delete('products');
       await txn.delete('payments');
       await txn.delete('invoice_items');
       await txn.delete('invoices');
@@ -485,6 +495,34 @@ class InvoiceRepository {
 
   static DateTime? _serverDate(Object? v) =>
       v == null ? null : dateOnly(DateTime.parse(v as String));
+
+  /// Cantidades por artículo de unos conceptos (los libres no cuentan).
+  static Map<String, double> quantities(List<InvoiceItem> items) {
+    final out = <String, double>{};
+    for (final i in items) {
+      final p = i.productUuid;
+      if (p != null) out[p] = (out[p] ?? 0) + i.quantity;
+    }
+    return out;
+  }
+
+  /// Movimiento de stock al pasar de [before] a [after]: lo que sale de la
+  /// factura vuelve al stock (positivo) y lo que entra se descuenta.
+  static Map<String, double> stockChange(Map<String, double> before, Map<String, double> after) => {
+        for (final p in {...before.keys, ...after.keys}) p: (before[p] ?? 0) - (after[p] ?? 0),
+      };
+
+  static Future<Map<String, double>> _localQuantities(DatabaseExecutor db, int invoiceId) async {
+    final rows = await db.query('invoice_items',
+        columns: ['product_uuid', 'quantity'],
+        where: 'invoice_id = ? AND product_uuid IS NOT NULL',
+        whereArgs: [invoiceId]);
+    return quantities([
+      for (final r in rows)
+        InvoiceItem(description: '', quantity: (r['quantity'] as num).toDouble(), unitPrice: 0,
+            productUuid: r['product_uuid'] as String),
+    ]);
+  }
 
   static Future<String> _uuidOf(DatabaseExecutor db, int invoiceId) async =>
       (await db.query('invoices',

@@ -2,21 +2,13 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Vista iPhone (Windows)",
+      "name": "Emulador Android",
       "request": "launch",
       "type": "dart",
-      "deviceId": "windows",
-      "args": ["--dart-define=PREVIEW=ios"]
+      "deviceId": "emulator-5554"
     },
     {
-      "name": "Vista Android (Windows)",
-      "request": "launch",
-      "type": "dart",
-      "deviceId": "windows",
-      "args": ["--dart-define=PREVIEW=android"]
-    },
-    {
-      "name": "Windows (sin marco)",
+      "name": "Windows",
       "request": "launch",
       "type": "dart",
       "deviceId": "windows"

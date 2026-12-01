@@ -86,7 +86,7 @@ Lo que se sincroniza: facturas, pagos y datos del emisor. La app sincroniza al a
 **Requisitos**
 
 - Flutter 3.47 o superior, con Dart 3.
-- Android SDK con NDK 28.2.
+- Android SDK con NDK 28.2 (ver *Emular en Android* más abajo).
 - Para probar en Windows, el **Modo de desarrollador** de Windows activado.
 
 > [!WARNING]
@@ -98,17 +98,54 @@ Lo que se sincroniza: facturas, pagos y datos del emisor. La app sincroniza al a
 flutter pub get
 
 flutter run -d windows                                  # Windows, ventana tamaño móvil
-flutter run -d windows --dart-define=PREVIEW=ios        # dentro del marco de un iPhone 16
-flutter run -d windows --dart-define=PREVIEW=android    # dentro del marco de un Galaxy S25
+flutter emulators --launch Medium_Phone_API_37.0        # abrir el emulador de Android
+flutter run                                             # en el emulador (o un móvil conectado)
 ```
 
-En VS Code, estas tres opciones están en *Run and Debug*.
+**Emular en Android (Android Studio)**
+
+Una sola vez, en Android Studio → *More Actions → SDK Manager* → pestaña *SDK Tools*, instala:
+
+- Android SDK Command-line Tools (latest)
+- Android SDK Platform-Tools y Android Emulator
+- NDK (Side by side) **28.2.13676358** (marca *Show Package Details* para ver la versión)
+
+Luego, en *Device Manager*, crea un dispositivo virtual (por ejemplo, un Pixel con imagen **x86_64 con Google APIs**).
+
+El SDK de Flutter viene dentro del proyecto (`app_facturas\flutter`), así que los comandos se ejecutan desde la carpeta `app_facturas`:
+
+```powershell
+cd C:\wamp64\www\AppFactura\app_facturas
+
+# Comprobar que todo está bien (debe salir "No issues found!")
+.\flutter\bin\flutter doctor -v
+
+# Ver los emuladores creados y abrir uno
+.\flutter\bin\flutter emulators
+.\flutter\bin\flutter emulators --launch Medium_Phone_API_37.0
+
+# Con el emulador ya encendido: descargar dependencias y ejecutar la app
+.\flutter\bin\flutter pub get
+.\flutter\bin\flutter run
+```
+
+Mientras la app corre, en la terminal: `r` aplica los cambios al instante (hot reload), `R` reinicia la app y `q` la cierra. La primera compilación tarda varios minutos (descarga Gradle y dependencias); las siguientes son mucho más rápidas.
+
+Para ejecutarla desde Android Studio en lugar de la terminal: instala el plugin **Flutter** (*Settings → Plugins*), indica como Flutter SDK la carpeta `C:\wamp64\www\AppFactura\app_facturas\flutter` (*Settings → Languages & Frameworks → Flutter*), abre la carpeta `app_facturas`, elige el emulador en la barra superior y pulsa ▶ *Run*.
+
+> [!TIP]
+> Para no escribir `.\flutter\bin\` cada vez, añade `C:\wamp64\www\AppFactura\app_facturas\flutter\bin` al `Path` de tu usuario y abre una terminal nueva; después basta con `flutter run`.
+
+Si Flutter no encuentra el Android SDK: `.\flutter\bin\flutter config --android-sdk "$env:LOCALAPPDATA\Android\Sdk"`.
+
+Para que la app del emulador use la API local de WAMP, en la pantalla de inicio de sesión escribe como servidor `http://10.0.2.2/AppFactura/facturas_api/public` (ver la tabla siguiente).
 
 **Servidor local**
 
 | Dónde se prueba | Dirección del servidor |
 |---|---|
-| Windows, con Apache de WAMP | `http://localhost/facturas_api/public` |
+| Windows, con Apache de WAMP | `http://localhost/AppFactura/facturas_api/public` |
+| Emulador de Android, con Apache de WAMP | `http://10.0.2.2/AppFactura/facturas_api/public` (`10.0.2.2` es el PC visto desde el emulador) |
 | Móvil en la misma red Wi-Fi | `http://IP-DEL-PC:8080` (con `php -S 0.0.0.0:8080 -t public public/index.php` en la API) |
 
 > [!IMPORTANT]

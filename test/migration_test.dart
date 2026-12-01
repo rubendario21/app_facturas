@@ -81,6 +81,13 @@ void main() {
     final columns = (await db.rawQuery('PRAGMA table_info(payments)')).map((c) => c['name']);
     expect(columns, containsAll(['voided_at', 'void_reason']));
     expect(paid.isVoided, isFalse);
+    // Inventario y compras (versión 6).
+    for (final table in ['products', 'purchases', 'purchase_items', 'outbox_stock']) {
+      expect(await db.query('sqlite_master', where: 'name = ?', whereArgs: [table]), hasLength(1), reason: table);
+    }
+    final itemColumns = (await db.rawQuery('PRAGMA table_info(invoice_items)')).map((c) => c['name']);
+    expect(itemColumns, contains('product_uuid'));
+    expect(paid.items.single.productUuid, isNull, reason: 'los conceptos de antes son libres');
 
     // Las claves foráneas vuelven a estar activas tras migrar.
     expect((await db.rawQuery('PRAGMA foreign_keys')).first.values.first, 1);

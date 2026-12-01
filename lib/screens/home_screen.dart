@@ -5,18 +5,23 @@ import '../data/issuer_repository.dart';
 import '../models/invoice.dart';
 import '../models/issuer.dart';
 import '../services/auth_service.dart';
+import '../services/session.dart';
 import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../utils/search.dart';
+import '../widgets/brand.dart';
 import '../widgets/status_chip.dart';
 import '../widgets/sync_button.dart';
 import 'business_picker_screen.dart';
+import 'inventory_screen.dart';
 import 'invoice_detail_screen.dart';
 import 'invoice_form_screen.dart';
 import 'issuer_settings_screen.dart';
 import 'login_screen.dart';
 import 'profile_screen.dart';
+import 'purchases_screen.dart';
+import 'reports_screen.dart';
 
 enum _Filter { all, pending, overdue, paid, voided }
 
@@ -121,13 +126,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _newInvoice() {
     if (!_issuer.isConfigured) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(_auth.isAdmin
+        content: Text(_auth.can(Perm.issuer)
             ? 'Configura primero los datos del emisor: nombre e identificación fiscal.'
             : 'Un administrador debe configurar antes los datos del emisor.'),
         // Con botón, Flutter deja el aviso fijo salvo que se indique lo contrario.
         persist: false,
         duration: const Duration(seconds: 5),
-        action: _auth.isAdmin
+        action: _auth.can(Perm.issuer)
             ? SnackBarAction(
                 label: 'Configurar',
                 onPressed: () => _open(const IssuerSettingsScreen()))
@@ -164,18 +169,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const BusinessPickerScreen())),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(child: Text(session.businessName, overflow: TextOverflow.ellipsis)),
-                      const Icon(Icons.arrow_drop_down),
-                    ],
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: BusinessTitle(
+                    businessName: session.businessName,
+                    trailing: const Icon(Icons.arrow_drop_down),
                   ),
                 ),
               )
-            : Text(session?.businessName ?? 'Facturas'),
+            : BusinessTitle(businessName: session?.businessName ?? appName),
         actions: [
+          if (_auth.can(Perm.inventory))
+            IconButton(
+              tooltip: 'Inventario',
+              icon: const Icon(Icons.inventory_2_outlined),
+              onPressed: () => _open(const InventoryScreen()),
+            )
+          else if (_auth.can(Perm.purchases) || _auth.can(Perm.voidPurchases))
+            IconButton(
+              tooltip: 'Compras',
+              icon: const Icon(Icons.shopping_cart_outlined),
+              onPressed: () => _open(const PurchasesScreen()),
+            ),
+          if (session?.user.hasReports ?? false)
+            IconButton(
+              tooltip: 'Informes',
+              icon: const Icon(Icons.insert_chart_outlined),
+              onPressed: () => _open(const ReportsScreen()),
+            ),
           const SyncButton(),
           if (session != null)
             Padding(
@@ -199,11 +219,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _newInvoice,
-        icon: const Icon(Icons.add),
-        label: const Text('Nueva factura'),
-      ),
+      floatingActionButton: _auth.can(Perm.invoices)
+          ? FloatingActionButton.extended(
+              onPressed: _newInvoice,
+              icon: const Icon(Icons.add),
+              label: const Text('Nueva factura'),
+            )
+          : null,
       body: all == null
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -221,7 +243,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         children: [
                           if (!_issuer.isConfigured) ...[
                             _IssuerNotice(
-                              isAdmin: _auth.isAdmin,
+                              isAdmin: _auth.can(Perm.issuer),
                               onOpen: () => _open(const IssuerSettingsScreen()),
                             ),
                             const SizedBox(height: 12),

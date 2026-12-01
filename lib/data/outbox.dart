@@ -22,17 +22,23 @@ class Outbox {
 
   static void notifyChanged() => changes.value++;
 
-  /// Añade un cambio. Si ya hay un guardado pendiente de la misma factura,
-  /// se actualiza en su sitio en lugar de enviar dos.
-  static Future<void> add(
+  /// Añade un cambio y devuelve su id en la cola. Si ya hay un guardado
+  /// pendiente del mismo registro (factura, artículo o emisor), se actualiza
+  /// en su sitio en lugar de enviar dos.
+  ///
+  /// [stock]: cuánto mueve el cambio el stock de cada artículo (uuid → cantidad,
+  /// positiva si entra). Cuenta en el stock que se ve mientras el cambio esté
+  /// en la cola; al enviarlo, el servidor ya lo incluye en el suyo.
+  static Future<int> add(
     DatabaseExecutor db,
     String type,
     String entityUuid,
     Map<String, Object?> data, {
     String? invoiceUuid,
+    Map<String, double> stock = const {},
   }) async {
     final payload = jsonEncode(data);
-    if (type == 'invoice_upsert' || type == 'issuer_update') {
+    if (type == 'invoice_upsert' || type == 'issuer_update' || type == 'product_upsert') {
       final existing = await db.query('outbox',
           where: 'type = ? AND entity_uuid = ?',
           whereArgs: [type, entityUuid],
@@ -46,18 +52,29 @@ class Outbox {
                 ...data
               }
             : data;
+        final id = existing.first['id'] as int;
         await db.update('outbox', {'payload': jsonEncode(merged)},
-            where: 'id = ?', whereArgs: [existing.first['id']]);
-        return;
+            where: 'id = ?', whereArgs: [id]);
+        await _addStock(db, id, stock);
+        return id;
       }
     }
-    await db.insert('outbox', {
+    final id = await db.insert('outbox', {
       'type': type,
       'entity_uuid': entityUuid,
       'invoice_uuid': invoiceUuid,
       'payload': payload,
       'created_at': DateTime.now().toIso8601String(),
     });
+    await _addStock(db, id, stock);
+    return id;
+  }
+
+  static Future<void> _addStock(DatabaseExecutor db, int outboxId, Map<String, double> stock) async {
+    for (final e in stock.entries) {
+      if (e.value.abs() < 0.0005) continue;
+      await db.insert('outbox_stock', {'outbox_id': outboxId, 'product_uuid': e.key, 'delta': e.value});
+    }
   }
 
   static Future<List<OutboxOp>> pending(DatabaseExecutor db,

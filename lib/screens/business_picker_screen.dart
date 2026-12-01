@@ -105,8 +105,8 @@ class _BusinessPickerScreenState extends State<BusinessPickerScreen> {
       ),
       title: Text(b.name, style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(current
-          ? '${b.isAdmin ? 'Administrador' : 'Miembro'}. Estás aquí ahora'
-          : (b.isAdmin ? 'Administrador' : 'Miembro')),
+          ? '${b.roleName}. Estás aquí ahora'
+          : b.roleName),
       trailing: _busyId == b.id
           ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
           : Icon(current ? Icons.check_circle : Icons.chevron_right,

@@ -27,7 +27,10 @@ class AuthService extends ChangeNotifier {
   Session? get session => _session;
   bool get isLoggedIn => _session != null;
   bool get isAdmin => _session?.user.isAdmin ?? false;
-  bool get canVoid => _session?.user.canVoid ?? false;
+  bool get canVoid => can(Perm.voiding);
+
+  /// ¿Tiene el rol del usuario este permiso en el negocio actual? (ver [Perm])
+  bool can(String permission) => _session?.user.can(permission) ?? false;
 
   DatabaseHelper? _db;
 
@@ -164,8 +167,8 @@ class AuthService extends ChangeNotifier {
     if (s == null || s.businessId != businessId) return;
     final user = AppUser.fromJson(json);
     final changed = user.role != s.user.role ||
-        user.canVoid != s.user.canVoid ||
-        user.webAccess != s.user.webAccess;
+        user.roleName != s.user.roleName ||
+        user.permissions.join(',') != s.user.permissions.join(',');
     _session = s.copyWith(user: user);
     await store.save(_session!);
     if (changed) notifyListeners();

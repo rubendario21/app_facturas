@@ -7,8 +7,13 @@ import 'dart:typed_data';
 import 'package:facturas_app/data/database_helper.dart';
 import 'package:facturas_app/data/invoice_repository.dart';
 import 'package:facturas_app/data/issuer_repository.dart';
+import 'package:facturas_app/data/product_repository.dart';
+import 'package:facturas_app/data/purchase_repository.dart';
 import 'package:facturas_app/models/invoice.dart';
 import 'package:facturas_app/models/issuer.dart';
+import 'package:facturas_app/models/product.dart';
+import 'package:facturas_app/models/purchase.dart';
+import 'package:facturas_app/utils/uuid.dart';
 import 'package:facturas_app/services/auth_service.dart';
 import 'package:facturas_app/services/session.dart';
 import 'package:facturas_app/services/sync_service.dart';
@@ -40,6 +45,8 @@ class Device {
 
   InvoiceRepository get invoices => InvoiceRepository(auth.db);
   IssuerRepository get issuer => IssuerRepository(auth.db);
+  ProductRepository get products => ProductRepository(auth.db);
+  PurchaseRepository get purchases => PurchaseRepository(auth.db);
 
   Future<Invoice> byNumber(String number) async =>
       (await invoices.list()).firstWhere((i) => i.number == number);
@@ -114,7 +121,7 @@ void main() {
     await b.invoices.deletePayment(paidB.id!, paidB.payments.first.id!);
     expect((await b.byNumber('F-0001')).payments, hasLength(1));
     await b.sync.sync();
-    expect(b.sync.takeRejections().single, contains('administrador'));
+    expect(b.sync.takeRejections().single, contains('Tu rol no tiene permiso'));
     expect((await b.byNumber('F-0001')).payments, hasLength(2));
 
     // --- B crea y edita sin conexión: un solo envío, número siguiente.
@@ -143,7 +150,7 @@ void main() {
     // --- Un miembro no puede cambiar el emisor: se restaura el del servidor.
     await b.issuer.save(Issuer(name: 'Intento', taxId: 'X', currency: r'$', logo: logo));
     await b.sync.sync();
-    expect(b.sync.takeRejections().single, contains('administrador'));
+    expect(b.sync.takeRejections().single, contains('Tu rol no tiene permiso'));
     expect((await b.issuer.get()).name, 'Mi Empresa');
 
     // --- Dispositivo antiguo con facturas previas: se suben con su número.
@@ -186,7 +193,7 @@ void main() {
     // Un miembro no puede anular: el servidor lo rechaza y se restaura.
     await b.invoices.voidPayment(inB.id!, inB.payments.last.id!, 'Prueba de miembro');
     await b.sync.sync();
-    expect(b.sync.takeRejections().single, contains('administrador'));
+    expect(b.sync.takeRejections().single, contains('Tu rol no tiene permiso'));
     expect((await b.byNumber(number)).payments.every((p) => !p.isVoided), isTrue);
 
     final payA = (await a.invoices.get(toVoid))!.payments.last;
@@ -207,23 +214,95 @@ void main() {
     expect(afterInvoiceVoid.payments.every((p) => p.isVoided), isTrue);
     expect(afterInvoiceVoid.payments.last.voidReason, 'Cheque devuelto', reason: 'el ya anulado conserva su motivo');
 
-    // --- Permiso para anular: B lo recibe al sincronizar, sin volver a entrar.
+    // --- Roles: B recibe su rol nuevo al sincronizar, sin volver a entrar.
     final anaId = b.auth.session!.user.id;
     expect(a.auth.canVoid, isTrue);
     expect(b.auth.canVoid, isFalse);
-    await a.auth.request('PATCH', '/users/$anaId', body: {'can_void': true});
+    expect(b.auth.session!.user.roleName, 'Vendedor');
+    final role = await a.auth.request('POST', '/roles', body: {
+      'name': 'Vendedor que anula',
+      'permissions': ['facturas', 'pagos', 'anular'],
+    });
+    final roleId = ((role['role'] as Map)['id'] as num).toInt();
+    final sellerId = ((await a.auth.request('GET', '/roles'))['roles'] as List)
+        .cast<Map<String, Object?>>()
+        .firstWhere((r) => r['name'] == 'Vendedor')['id'];
+    await a.auth.request('PATCH', '/users/$anaId', body: {'role_id': roleId});
     await b.sync.sync();
     expect(b.auth.canVoid, isTrue);
+    expect(b.auth.session!.user.roleName, 'Vendedor que anula');
+    expect(b.auth.can(Perm.issuer), isFalse);
     final byMember = await b.invoices.create(draft('Cliente a anular', 10));
     await b.sync.sync();
     await b.invoices.voidInvoice(byMember, 'Se facturó por error');
     await b.sync.sync();
     expect(b.sync.takeRejections(), isEmpty);
     expect((await b.invoices.get(byMember))!.isVoided, isTrue);
-    await a.auth.request('PATCH', '/users/$anaId', body: {'can_void': false});
+    await a.auth.request('PATCH', '/users/$anaId', body: {'role_id': sellerId});
     await b.sync.sync();
     expect(b.auth.canVoid, isFalse);
+    expect(b.auth.session!.user.roleName, 'Vendedor');
     await a.sync.sync();
+
+    // --- Inventario: A crea un artículo y una compra sin conexión.
+    final martillo = newUuid();
+    await a.products.save(Product(uuid: martillo, code: ProductRepository.randomCode(), name: 'Martillo'), isNew: true);
+    await a.purchases.create(Purchase(
+      uuid: newUuid(),
+      date: DateTime(2026, 10, 3),
+      supplier: 'Ferretería mayorista',
+      items: [PurchaseItem(productUuid: martillo, quantity: 10, unitCost: 18500)],
+    ));
+    expect((await a.products.get(martillo))!.stock, 10, reason: 'sin conexión ya cuenta la compra');
+    await a.sync.sync();
+    expect(a.sync.takeRejections(), isEmpty);
+    expect((await a.purchases.list()).single.number, 'CP-0001');
+    final synced = (await a.products.get(martillo))!;
+    expect(synced.stock, 10);
+    expect(synced.lastCost, 18500);
+    expect(synced.priceWith((await a.issuer.get()).saleFactor), 24050, reason: '18.500 × 1,3');
+
+    // B (vendedor) recibe el artículo y vende 4 sin conexión.
+    await b.sync.sync();
+    expect((await b.products.get(martillo))!.stock, 10);
+    await b.invoices.create(Invoice(
+      issueDate: DateTime(2026, 10, 4),
+      clientName: 'Cliente del martillo',
+      taxRate: 19,
+      items: [InvoiceItem(description: 'Martillo', quantity: 4, unitPrice: 24050, productUuid: martillo)],
+    ));
+    expect((await b.products.get(martillo))!.stock, 6);
+    await b.sync.sync();
+    await a.sync.sync();
+    expect((await a.products.get(martillo))!.stock, 6, reason: 'A ve la venta de B');
+
+    // B no puede crear artículos: el servidor lo rechaza y se quita del móvil.
+    final ajeno = newUuid();
+    await b.products.save(Product(uuid: ajeno, code: 'PAAAAAA', name: 'Del vendedor'), isNew: true);
+    await b.sync.sync();
+    expect(b.sync.takeRejections().single, contains('Tu rol no tiene permiso'));
+    expect(await b.products.get(ajeno), isNull);
+
+    // El factor global cambia el precio en todos los dispositivos.
+    final current = await a.issuer.get();
+    await a.issuer.save(Issuer(name: current.name, taxId: current.taxId, currency: current.currency,
+        logo: current.logo, defaultTaxRate: current.defaultTaxRate, saleFactor: 1.5));
+    await a.sync.sync();
+    await b.sync.sync();
+    expect((await b.issuer.get()).saleFactor, 1.5);
+    expect((await b.products.get(martillo))!.priceWith(1.5), 27750);
+
+    // --- Informes (pantalla Informes de la app): el administrador los ve todos;
+    // el vendedor, ninguno, hasta que su rol tenga alguno.
+    expect(a.auth.session!.user.hasReports, isTrue);
+    final list = (await a.auth.request('GET', '/reports'))['reports'] as List;
+    expect(list, hasLength(9));
+    final report = await a.auth.request('GET', '/reports/facturado-vs-recaudado?from=2026-10-01&to=2026-10-31');
+    expect(report['from'], '2026-10-01');
+    expect((report['summary'] as List).first['label'], 'Facturado');
+    expect(report['columns'], isNotEmpty);
+    expect(b.auth.session!.user.hasReports, isFalse);
+    await expectLater(b.auth.request('GET', '/reports/cartera'), throwsA(anything));
 
     // --- Varios negocios: el superadmin crea otro y cambia entre ellos.
     final mainId = a.auth.session!.businessId;

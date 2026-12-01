@@ -4,6 +4,8 @@ import '../data/invoice_repository.dart';
 import '../data/issuer_repository.dart';
 import '../services/api_client.dart';
 import '../services/auth_service.dart';
+import '../services/session.dart';
+import '../widgets/brand.dart';
 import 'business_picker_screen.dart';
 import 'home_screen.dart';
 
@@ -131,7 +133,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
     if (upload == true) {
-      if (_auth.isAdmin) await IssuerRepository().enqueueAll();
+      if (_auth.can(Perm.issuer)) await IssuerRepository().enqueueAll();
       await invoices.enqueueLocalOnly();
     } else {
       await invoices.discardLocalOnly();
@@ -156,13 +158,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(Icons.receipt_long,
-                        size: 72, color: theme.colorScheme.primary),
+                    const Center(child: VendoraLogo(height: 120)),
                     const SizedBox(height: 12),
-                    Text('Facturas',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.headlineMedium),
-                    const SizedBox(height: 4),
                     Text(
                       _setupMode
                           ? 'El servidor está vacío. Configura tu negocio y crea la cuenta de administrador.'

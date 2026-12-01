@@ -2,56 +2,101 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Permisos que puede tener un rol (los define el servidor; ver
+/// facturas_api/src/Permissions.php).
+abstract final class Perm {
+  static const invoices = 'facturas';
+  static const payments = 'pagos';
+  static const voiding = 'anular';
+  static const deletePayments = 'eliminar_pagos';
+  static const inventory = 'inventario';
+  static const products = 'articulos';
+  static const purchases = 'compras';
+  static const voidPurchases = 'anular_compras';
+  static const issuer = 'emisor';
+  static const team = 'equipo';
+  static const roles = 'roles';
+  static const web = 'web';
+}
+
 class AppUser {
   final int id;
   final String name;
   final String username;
 
-  /// Rol en el negocio actual: admin o member.
+  /// admin (rol Administrador del negocio) o member (cualquier otro rol).
   final String role;
+
+  /// Nombre del rol en el negocio actual (Administrador, Vendedor...).
+  final String roleName;
+
+  /// Permisos de su rol en el negocio actual.
+  final List<String> permissions;
   final bool active;
 
   /// Dueño de la plataforma (crea negocios desde el portal web).
   final bool isSuperadmin;
-
-  /// Puede usar también el portal web en el negocio actual.
-  final bool webAccess;
-
-  /// Puede anular facturas y pagos en el negocio actual.
-  final bool canVoid;
 
   const AppUser({
     required this.id,
     required this.name,
     required this.username,
     required this.role,
+    this.roleName = '',
+    this.permissions = const [],
     this.active = true,
     this.isSuperadmin = false,
-    this.webAccess = false,
-    this.canVoid = false,
   });
 
   bool get isAdmin => role == 'admin';
 
-  factory AppUser.fromJson(Map<String, Object?> j) => AppUser(
-        id: (j['id'] as num).toInt(),
-        name: j['name'] as String,
-        username: j['username'] as String,
-        role: j['role'] as String,
-        active: j['active'] as bool? ?? true,
-        isSuperadmin: j['is_superadmin'] as bool? ?? false,
-        webAccess: j['web_access'] as bool? ?? false,
-        // Sesiones guardadas antes de existir el permiso: solo los administradores.
-        canVoid: j['can_void'] as bool? ?? j['role'] == 'admin',
-      );
+  bool can(String permission) => permissions.contains(permission);
+
+  bool get webAccess => can(Perm.web);
+
+  /// ¿Puede ver al menos un informe? (cada informe es un permiso "informe:clave")
+  bool get hasReports => permissions.any((p) => p.startsWith('informe:'));
+  bool get canVoid => can(Perm.voiding);
+
+  factory AppUser.fromJson(Map<String, Object?> j) {
+    final role = j['role'] as String;
+    return AppUser(
+      id: (j['id'] as num).toInt(),
+      name: j['name'] as String,
+      username: j['username'] as String,
+      role: role,
+      roleName: j['role_name'] as String? ?? (role == 'admin' ? 'Administrador' : 'Miembro'),
+      permissions: j['permissions'] is List
+          ? (j['permissions'] as List).cast<String>()
+          : _legacyPermissions(j),
+      active: j['active'] as bool? ?? true,
+      isSuperadmin: j['is_superadmin'] as bool? ?? false,
+    );
+  }
+
+  /// Sesión guardada (o servidor) de antes de los roles: los permisos se
+  /// deducen del rol admin/member y de los permisos sueltos de entonces.
+  static List<String> _legacyPermissions(Map<String, Object?> j) {
+    final admin = j['role'] == 'admin';
+    return [
+      Perm.invoices,
+      Perm.payments,
+      if (admin || (j['can_void'] as bool? ?? false)) Perm.voiding,
+      if (admin) ...[Perm.deletePayments, Perm.issuer, Perm.team, Perm.roles],
+      if (admin || (j['web_access'] as bool? ?? false)) Perm.web,
+    ];
+  }
 
   Map<String, Object?> toJson() => {
         'id': id,
         'name': name,
         'username': username,
         'role': role,
+        'role_name': roleName,
+        'permissions': permissions,
         'active': active,
         'is_superadmin': isSuperadmin,
+        // Para versiones anteriores de la app que lean esta sesión.
         'web_access': webAccess,
         'can_void': canVoid,
       };
@@ -63,7 +108,11 @@ class BusinessRef {
   final String name;
   final String role;
 
-  const BusinessRef({required this.id, required this.name, required this.role});
+  /// Nombre del rol en ese negocio.
+  final String roleName;
+
+  const BusinessRef({required this.id, required this.name, required this.role, String? roleName})
+      : roleName = roleName ?? (role == 'admin' ? 'Administrador' : 'Miembro');
 
   bool get isAdmin => role == 'admin';
 
@@ -71,9 +120,10 @@ class BusinessRef {
         id: (j['id'] as num).toInt(),
         name: j['name'] as String,
         role: j['role'] as String? ?? 'member',
+        roleName: j['role_name'] as String?,
       );
 
-  Map<String, Object?> toJson() => {'id': id, 'name': name, 'role': role};
+  Map<String, Object?> toJson() => {'id': id, 'name': name, 'role': role, 'role_name': roleName};
 }
 
 /// Sesión iniciada en el servidor, ligada a un negocio. Se guarda en el

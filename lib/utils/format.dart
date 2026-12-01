@@ -15,9 +15,17 @@ String fmtMoney(double value, String symbol) {
 
 String fmtQty(double q) => _qtyFormat.format(q);
 
-/// Acepta tanto "12.5" como "12,5".
-double? parseNum(String text) =>
-    double.tryParse(text.trim().replaceAll(',', '.'));
+final _thousands = RegExp(r'^-?\d{1,3}(\.\d{3})+$');
+
+/// Número escrito a mano: acepta "12.5", "12,5", "1.234,5" y "18.500"
+/// (puntos de miles), igual que el portal web.
+double? parseNum(String text) {
+  var s = text.trim();
+  if (s.contains(',') || _thousands.hasMatch(s)) {
+    s = s.replaceAll('.', '').replaceAll(',', '.');
+  }
+  return double.tryParse(s);
+}
 
 DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
