@@ -157,7 +157,7 @@ Para que la app del emulador use la API local de WAMP, en la pantalla de inicio 
 flutter build apk --release
 ```
 
-Se genera **un único APK universal** en `build/app/outputs/flutter-apk/app-release.apk` (unos 64 MB). Incluye las versiones de 32 y 64 bits y se instala en cualquier teléfono Android 7.0 o superior.
+Se genera **un único APK universal** en `build/app/outputs/flutter-apk/` con el nombre de la app y la versión de `pubspec.yaml`, por ejemplo `Vendora-1.5.0.apk` (unos 64 MB; al lado queda también `app-release.apk`, el mismo archivo con el nombre de Flutter). Para cambiar la versión, edita `version:` en `pubspec.yaml`; el nombre del archivo está en `android/app/build.gradle.kts`. Incluye las versiones de 32 y 64 bits y se instala en cualquier teléfono Android 7.0 o superior.
 
 > [!WARNING]
 > **No repartas APK separados por procesador** (`--split-per-abi`). Muchos móviles económicos, como el Samsung Galaxy A04, traen Android de **32 bits** aunque su procesador sea de 64, y rechazan el APK `arm64-v8a` con el mensaje *"no es compatible con el teléfono"*. El APK `x86_64` solo sirve para emuladores. Además, los APK separados usan otra numeración interna de versión (1002, 2002…), y mezclarlos con el universal impide actualizar.
@@ -165,7 +165,27 @@ Se genera **un único APK universal** en `build/app/outputs/flutter-apk/app-rele
 Antes de cada entrega:
 
 - **Sube la versión** en `pubspec.yaml` (por ejemplo, `version: 1.1.1+3`). El número tras el `+` debe aumentar siempre para que Android lo instale como actualización.
-- **Firma siempre con la misma clave.** Así la actualización se instala encima sin perder datos. Si la clave cambia, habrá que desinstalar la app en cada móvil. Guarda una copia segura de la clave (`debug.keystore` o tu propia clave de firma) **fuera del repositorio**.
+- **Firma siempre con la misma clave** (ver abajo). Así la actualización se instala encima sin perder datos. Si la clave cambia, Android dice *"No se instaló la app"* y habrá que desinstalarla en cada móvil.
+
+### Clave de publicación
+
+El APK de release se firma con la clave de Vendora, no con la de depuración de Android Studio (esa cambia al reinstalar o cambiar de PC). La configuración está en `android/key.properties` y la clave en un archivo `.jks`; **ninguno de los dos se sube al repositorio**. Sin ellos, `flutter build apk --release` se detiene con el aviso *"Falta android/key.properties"*.
+
+**Crear la clave (una sola vez).** En PowerShell, pon la contraseña cuando la pida y apúntala:
+
+```powershell
+New-Item -ItemType Directory -Force C:\Users\ruben\claves
+& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -keystore C:\Users\ruben\claves\vendora.jks -keyalg RSA -keysize 2048 -validity 10000 -alias vendora -dname "CN=Vendora"
+```
+
+Después copia `android/key.properties.example` como `android/key.properties` y escribe la contraseña en `storePassword` y `keyPassword` (es la misma).
+
+> [!CAUTION]
+> **Guarda una copia de `vendora.jks` y de `key.properties`** fuera de este PC (un USB, tu nube). Si se pierden, ninguna actualización se podrá instalar encima de la app y habrá que desinstalarla en todos los teléfonos.
+
+**En otro PC:** copia el `.jks` y `key.properties` de tu copia de seguridad (ajusta `storeFile` si la ruta cambia).
+
+La versión 1.5.0 fue la primera con esta clave: quien tenía una versión anterior tuvo que sincronizar, desinstalar e instalar una vez.
 
 ## iPhone e iOS
 

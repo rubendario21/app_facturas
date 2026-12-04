@@ -1,0 +1,8 @@
+# Copia este archivo como android/key.properties y rellena las contraseñas.
+# key.properties y la clave (.jks) NO se suben al repositorio: guarda una copia
+# de los dos en un lugar seguro. Si se pierden, los teléfonos no podrán
+# actualizar la app sin desinstalarla.
+storeFile=C:\\Users\\ruben\\claves\\vendora.jks
+storePassword=
+keyAlias=vendora
+keyPassword=

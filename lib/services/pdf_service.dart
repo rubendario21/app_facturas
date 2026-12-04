@@ -4,9 +4,11 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../models/account_statement.dart';
 import '../models/invoice.dart';
 import '../models/issuer.dart';
 import '../utils/format.dart';
+import '../utils/search.dart';
 
 class PdfService {
   static final _accent = PdfColor.fromHex('#0B2C6E');
@@ -314,6 +316,180 @@ class PdfService {
     );
     return doc.save();
   }
+
+  static String statementFileName(AccountStatement s) =>
+      'estado_de_cuenta_${normalizeSearch(s.clientName).replaceAll(RegExp(r'[^a-z0-9]+'), '_').replaceAll(RegExp(r'^_+|_+$'), '')}_${ymd(s.date)}.pdf';
+
+  /// Estado de cuenta: las facturas que el cliente tiene pendientes y lo que
+  /// debe en total, separando lo vencido.
+  static Future<Uint8List> buildStatement(
+      AccountStatement s, Issuer issuer) async {
+    String money(double v) => fmtMoney(v, issuer.currency);
+    final vendora = await _vendoraLogo();
+    final late = pw.TextStyle(color: _void, fontWeight: pw.FontWeight.bold);
+
+    final doc = pw.Document(
+      theme: await _theme(),
+      title: 'Estado de cuenta ${s.clientName}',
+      author: issuer.name,
+    );
+
+    pw.Widget box(String label, String value) => pw.Container(
+          width: double.infinity,
+          padding: const pw.EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: pw.BoxDecoration(
+            color: PdfColor.fromHex('#E8EAF6'),
+            borderRadius: pw.BorderRadius.circular(6),
+          ),
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(label,
+                  style: pw.TextStyle(color: _accent, fontWeight: pw.FontWeight.bold)),
+              pw.Text(value,
+                  style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
+            ],
+          ),
+        );
+
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(36),
+        footer: (ctx) => pw.Column(
+          children: [
+            if (ctx.pageNumber == ctx.pagesCount) ...[
+              _vendoraFooter(vendora),
+              pw.SizedBox(height: 4),
+            ],
+            pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: pw.Text('Página ${ctx.pageNumber} de ${ctx.pagesCount}',
+                  style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+            ),
+          ],
+        ),
+        build: (ctx) => [
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Expanded(child: _issuerBlock(issuer)),
+              pw.SizedBox(width: 16),
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
+                children: [
+                  pw.Text('ESTADO DE CUENTA',
+                      style: pw.TextStyle(
+                          fontSize: 22, fontWeight: pw.FontWeight.bold, color: _accent)),
+                  pw.SizedBox(height: 4),
+                  pw.Text('Fecha de corte: ${fmtDate(s.date)}'),
+                ],
+              ),
+            ],
+          ),
+          pw.SizedBox(height: 24),
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.all(12),
+            decoration: const pw.BoxDecoration(color: PdfColors.grey100),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text('CLIENTE',
+                    style: pw.TextStyle(
+                        fontSize: 9, color: _accent, fontWeight: pw.FontWeight.bold)),
+                pw.SizedBox(height: 4),
+                pw.Text(s.clientName, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+                for (final line in [s.clientTaxId, s.clientAddress, s.clientEmail])
+                  if (line.trim().isNotEmpty)
+                    pw.Text(line, style: const pw.TextStyle(fontSize: 10)),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 16),
+          if (s.isClear) ...[
+            box('Sin saldo pendiente', money(0)),
+            pw.SizedBox(height: 12),
+            pw.Text('A la fecha de corte no tiene facturas pendientes de pago. ¡Gracias!'),
+          ] else ...[
+            box('Total adeudado', money(s.balance)),
+            pw.SizedBox(height: 16),
+            pw.Table(
+              columnWidths: const {
+                0: pw.FlexColumnWidth(2.2),
+                1: pw.FlexColumnWidth(1.9),
+                2: pw.FlexColumnWidth(1.9),
+                3: pw.FlexColumnWidth(1.4),
+                4: pw.FlexColumnWidth(2.2),
+                5: pw.FlexColumnWidth(2.2),
+                6: pw.FlexColumnWidth(2.2),
+              },
+              children: [
+                pw.TableRow(
+                  decoration: pw.BoxDecoration(color: _accent),
+                  children: [
+                    for (final (i, h) in const [
+                      'Factura', 'Fecha', 'Vence', 'Días de atraso', 'Total', 'Abonado', 'Saldo'
+                    ].indexed)
+                      _cell(h, right: i >= 3,
+                          style: pw.TextStyle(
+                              fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.white)),
+                  ],
+                ),
+                for (final (n, l) in s.lines.indexed)
+                  pw.TableRow(
+                    decoration: n.isOdd ? const pw.BoxDecoration(color: PdfColors.grey100) : null,
+                    children: [
+                      _cell(l.invoice.number ?? 'Sin número aún'),
+                      _cell(fmtDate(l.invoice.issueDate)),
+                      _cell(l.invoice.dueDate == null ? '—' : fmtDate(l.invoice.dueDate!)),
+                      _cell(l.daysLate > 0 ? '${l.daysLate}' : 'Al día',
+                          right: true, style: l.daysLate > 0 ? late.copyWith(fontSize: 9) : null),
+                      _cell(money(l.invoice.total), right: true),
+                      _cell(l.invoice.paidAmount > 0 ? money(l.invoice.paidAmount) : '—', right: true),
+                      _cell(money(l.invoice.balance), right: true,
+                          style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+                    ],
+                  ),
+              ],
+            ),
+            pw.SizedBox(height: 12),
+            pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: pw.SizedBox(
+                width: 220,
+                child: pw.Column(children: [
+                  _totalRow('Facturas pendientes', '${s.lines.length}'),
+                  _totalRow('Vencido', money(s.overdue)),
+                  _totalRow('Por vencer', money(s.current)),
+                  pw.Divider(color: _accent),
+                  _totalRow('TOTAL ADEUDADO', money(s.balance), big: true),
+                ]),
+              ),
+            ),
+            if (issuer.bankAccount.trim().isNotEmpty) ...[
+              pw.SizedBox(height: 24),
+              pw.Text('Forma de pago', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+              pw.Text('Transferencia bancaria a: ${issuer.bankAccount}'),
+            ],
+            pw.SizedBox(height: 16),
+            pw.Text(
+                'Si ya realizó algún pago, por favor ignore el valor correspondiente y envíenos el soporte.',
+                style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+          ],
+        ],
+      ),
+    );
+    return doc.save();
+  }
+
+  static pw.Widget _cell(String text, {bool right = false, pw.TextStyle? style}) =>
+      pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+        child: pw.Text(text,
+            textAlign: right ? pw.TextAlign.right : pw.TextAlign.left,
+            style: style ?? const pw.TextStyle(fontSize: 9)),
+      );
 
   static pw.Widget _labeled(String label, List<String> lines) => pw.Padding(
         padding: const pw.EdgeInsets.only(bottom: 10),

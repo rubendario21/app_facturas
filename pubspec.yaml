@@ -1,7 +1,7 @@
 name: facturas_app
 description: App de facturación para Android (facturas, PDF, control de pagos).
 publish_to: 'none'
-version: 1.5.0+5003
+version: 1.6.0+6000
 
 environment:
   sdk: ^3.5.0

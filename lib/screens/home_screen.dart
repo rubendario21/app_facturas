@@ -14,6 +14,7 @@ import '../widgets/brand.dart';
 import '../widgets/status_chip.dart';
 import '../widgets/sync_button.dart';
 import 'business_picker_screen.dart';
+import 'client_search_screen.dart';
 import 'inventory_screen.dart';
 import 'invoice_detail_screen.dart';
 import 'invoice_form_screen.dart';
@@ -190,6 +191,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               icon: const Icon(Icons.shopping_cart_outlined),
               onPressed: () => _open(const PurchasesScreen()),
             ),
+          IconButton(
+            tooltip: 'Estados de cuenta',
+            icon: const Icon(Icons.account_balance_wallet_outlined),
+            onPressed: () => _open(const ClientSearchScreen()),
+          ),
           if (session?.user.hasReports ?? false)
             IconButton(
               tooltip: 'Informes',

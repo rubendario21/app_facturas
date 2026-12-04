@@ -3,6 +3,7 @@ import 'package:printing/printing.dart';
 
 import '../data/invoice_repository.dart';
 import '../data/issuer_repository.dart';
+import '../models/account_statement.dart';
 import '../models/invoice.dart';
 import '../models/issuer.dart';
 import '../services/auth_service.dart';
@@ -13,6 +14,7 @@ import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../widgets/payment_dialog.dart';
 import '../widgets/status_chip.dart';
+import 'account_statement_screen.dart';
 import 'invoice_form_screen.dart';
 import 'pdf_preview_screen.dart';
 
@@ -298,6 +300,13 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       appBar: AppBar(
         title: Text('Factura ${inv.displayNumber}'),
         actions: [
+          IconButton(
+            tooltip: 'Estado de cuenta del cliente',
+            icon: const Icon(Icons.account_balance_wallet_outlined),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => AccountStatementScreen(
+                    clientKey: clientKey(inv.clientName, inv.clientTaxId)))),
+          ),
           if (inv.isEditable && AuthService.instance.can(Perm.invoices))
             IconButton(tooltip: 'Editar', icon: const Icon(Icons.edit), onPressed: _edit),
           // Un borrador aún sin número se puede eliminar; una factura
