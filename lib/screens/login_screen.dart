@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 
 import '../data/invoice_repository.dart';
@@ -38,14 +39,20 @@ class _LoginScreenState extends State<LoginScreen> {
 
   AuthService get _auth => AuthService.instance;
 
+  /// Solo en depuración se puede elegir otro servidor (p. ej. el local); en
+  /// la app publicada siempre es el de producción y el usuario no lo ve.
+  static const _canChooseServer = kDebugMode;
+
   @override
   void initState() {
     super.initState();
     _error = widget.message;
     final s = _auth.session;
-    if (s != null) {
+    if (s != null) _user.text = s.user.username;
+    if (!_canChooseServer) {
+      _server.text = ApiClient.defaultServerUrl;
+    } else if (s != null) {
       _server.text = s.serverUrl;
-      _user.text = s.user.username;
     } else {
       _auth.store.lastServerUrl().then((url) {
         if (mounted && _server.text.isEmpty) {
@@ -92,7 +99,9 @@ class _LoginScreenState extends State<LoginScreen> {
               ? const BusinessPickerScreen(afterLogin: true)
               : const HomeScreen()));
     } on NetworkException catch (e) {
-      _fail('${e.message}\nComprueba la dirección del servidor y tu conexión.');
+      _fail(_canChooseServer
+          ? '${e.message}\nComprueba la dirección del servidor y tu conexión.'
+          : '${e.message}\nComprueba tu conexión a internet e inténtalo de nuevo.');
     } catch (e) {
       _fail(e.toString());
     }
@@ -167,20 +176,23 @@ class _LoginScreenState extends State<LoginScreen> {
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium,
                     ),
-                    const SizedBox(height: 28),
-                    TextFormField(
-                      controller: _server,
-                      enabled: !_setupMode,
-                      decoration: const InputDecoration(
-                        labelText: 'Servidor',
-                        hintText: ApiClient.defaultServerUrl,
-                        prefixIcon: Icon(Icons.dns_outlined),
+                    const SizedBox(height: 12),
+                    if (_canChooseServer) ...[
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _server,
+                        enabled: !_setupMode,
+                        decoration: const InputDecoration(
+                          labelText: 'Servidor',
+                          hintText: ApiClient.defaultServerUrl,
+                          prefixIcon: Icon(Icons.dns_outlined),
+                        ),
+                        keyboardType: TextInputType.url,
+                        autocorrect: false,
+                        textInputAction: TextInputAction.next,
+                        validator: _required,
                       ),
-                      keyboardType: TextInputType.url,
-                      autocorrect: false,
-                      textInputAction: TextInputAction.next,
-                      validator: _required,
-                    ),
+                    ],
                     if (_setupMode) ...[
                       const SizedBox(height: 16),
                       TextFormField(
@@ -294,7 +306,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   _setupMode = false;
                                   _error = null;
                                 }),
-                        child: const Text('Cambiar de servidor'),
+                        child: Text(_canChooseServer ? 'Cambiar de servidor' : 'Volver'),
                       ),
                   ],
                 ),

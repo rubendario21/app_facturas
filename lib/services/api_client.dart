@@ -38,7 +38,20 @@ class ApiClient {
   static const timeout = Duration(seconds: 25);
 
   /// Servidor de producción (API y portal web en /admin).
-  static const defaultServerUrl = 'https://movil.peoplecore.com.co';
+  static const defaultServerUrl = 'https://vendora.peoplecore.com.co';
+
+  /// Direcciones antiguas del servidor y la que las reemplaza. Las sesiones
+  /// guardadas con una antigua pasan solas a la nueva al abrir la app.
+  static const _movedServers = {
+    'movil.peoplecore.com.co': 'vendora.peoplecore.com.co',
+  };
+
+  /// [url] con el servidor actualizado si apuntaba a una dirección antigua.
+  static String currentUrl(String url) {
+    final uri = Uri.tryParse(url);
+    final moved = uri == null ? null : _movedServers[uri.host.toLowerCase()];
+    return moved == null ? url : uri!.replace(scheme: 'https', host: moved).toString();
+  }
 
   /// Normaliza la dirección: añade http:// si falta y quita la barra final.
   static String normalizeUrl(String url) {

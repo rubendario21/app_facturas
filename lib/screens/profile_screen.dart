@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -179,12 +180,16 @@ class ProfileScreen extends StatelessWidget {
                             : sync.sync,
                       ),
                     ),
-                    const Divider(),
-                    ListTile(
-                      leading: const Icon(Icons.dns_outlined),
-                      title: const Text('Servidor'),
-                      subtitle: Text(session.serverUrl),
-                    ),
+                    // El servidor solo se muestra en depuración: en la app
+                    // publicada es siempre el mismo y no le dice nada al usuario.
+                    if (kDebugMode) ...[
+                      const Divider(),
+                      ListTile(
+                        leading: const Icon(Icons.dns_outlined),
+                        title: const Text('Servidor'),
+                        subtitle: Text(session.serverUrl),
+                      ),
+                    ],
                   ],
                 ),
               );

@@ -1,4 +1,4 @@
-package com.tuempresa.facturas_app
+package co.com.peoplecore.vendora
 
 import io.flutter.embedding.android.FlutterActivity
 

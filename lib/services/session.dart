@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'api_client.dart';
+
 /// Permisos que puede tener un rol (los define el servidor; ver
 /// facturas_api/src/Permissions.php).
 abstract final class Perm {
@@ -191,7 +193,7 @@ class Session {
       );
 
   factory Session.fromJson(Map<String, Object?> j) => Session(
-        serverUrl: j['server_url'] as String,
+        serverUrl: ApiClient.currentUrl(j['server_url'] as String),
         accessToken: j['access_token'] as String,
         refreshToken: j['refresh_token'] as String,
         accessExpiresAt: DateTime.parse(j['access_expires_at'] as String),
@@ -266,7 +268,10 @@ class PrefsSessionStore implements SessionStore {
   Future<void> clear() async => (await _prefs).remove(_session);
 
   @override
-  Future<String?> lastServerUrl() async => (await _prefs).getString(_server);
+  Future<String?> lastServerUrl() async {
+    final url = (await _prefs).getString(_server);
+    return url == null ? null : ApiClient.currentUrl(url);
+  }
 
   @override
   Future<void> setLastServerUrl(String url) async => (await _prefs).setString(_server, url);
